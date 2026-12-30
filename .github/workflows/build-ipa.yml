@@ -8,18 +8,23 @@ permissions:
   contents: write
 jobs:
   build-ipa:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
           fetch-depth: 1
-      - name: Select latest Xcode
+      - name: Select latest Xcode 16
         run: |
-          XCODE_VERSION=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          XCODE_VERSION=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$XCODE_VERSION" ]; then
+            XCODE_VERSION=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          fi
           sudo xcode-select -s "$XCODE_VERSION/Contents/Developer"
           xcodebuild -version
+      - name: Ensure iOS platform is installed
+        run: xcodebuild -downloadPlatform iOS || true
       - name: Install dependencies (if present)
         run: |
           if [ -f "setup-deps.py" ]; then python3 setup-deps.py; fi
