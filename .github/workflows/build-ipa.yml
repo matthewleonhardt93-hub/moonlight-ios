@@ -1,0 +1,51 @@
+name: Build Moonlight iOS IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [ master, main ]
+    tags: [ 'v*' ]
+permissions:
+  contents: write
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+      - name: Select latest Xcode
+        run: |
+          XCODE_VERSION=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$XCODE_VERSION/Contents/Developer"
+          xcodebuild -version
+      - name: Install dependencies (if present)
+        run: |
+          if [ -f "setup-deps.py" ]; then python3 setup-deps.py; fi
+      - name: Archive unsigned Release build (arm64)
+        run: |
+          xcodebuild archive \
+            -project Moonlight.xcodeproj \
+            -scheme "Moonlight" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/Moonlight.xcarchive" \
+            ARCHS="arm64" ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            GCC_OPTIMIZATION_LEVEL=3 SWIFT_OPTIMIZATION_LEVEL="-O" \
+            DEAD_CODE_STRIPPING=YES ENABLE_BITCODE=NO
+      - name: Package .ipa
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/Moonlight.xcarchive/Products/Applications/"*.app "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa"
+          find Payload -name "_CodeSignature" -exec rm -rf {} + 2>/dev/null || true
+          zip -9 -r "$GITHUB_WORKSPACE/Moonlight-iOS-HighQuality.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Moonlight-iOS-HighQuality-IPA
+          path: Moonlight-iOS-HighQuality.ipa
+          retention-days: 30
