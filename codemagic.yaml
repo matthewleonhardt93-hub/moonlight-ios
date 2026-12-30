@@ -1,0 +1,37 @@
+workflows:
+  moonlight-ios-unsigned-ipa:
+    name: Moonlight iOS Unsigned IPA
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Initialize git submodules
+        script: |
+          git submodule update --init --recursive
+      - name: Install dependencies (if present)
+        script: |
+          if [ -f "setup-deps.py" ]; then python3 setup-deps.py; fi
+      - name: Archive unsigned Release build (arm64)
+        script: |
+          xcodebuild archive \
+            -project Moonlight.xcodeproj \
+            -scheme "Moonlight" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -archivePath "$CM_BUILD_DIR/Moonlight.xcarchive" \
+            ARCHS="arm64" ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            GCC_OPTIMIZATION_LEVEL=3 SWIFT_OPTIMIZATION_LEVEL="-O" \
+            DEAD_CODE_STRIPPING=YES ENABLE_BITCODE=NO
+      - name: Package unsigned .ipa
+        script: |
+          mkdir -p "$CM_BUILD_DIR/ipa/Payload"
+          cp -R "$CM_BUILD_DIR/Moonlight.xcarchive/Products/Applications/"*.app "$CM_BUILD_DIR/ipa/Payload/"
+          cd "$CM_BUILD_DIR/ipa"
+          find Payload -name "_CodeSignature" -exec rm -rf {} + 2>/dev/null || true
+          zip -9 -r "$CM_BUILD_DIR/Moonlight-iOS-HighQuality.ipa" Payload
+    artifacts:
+      - Moonlight-iOS-HighQuality.ipa
